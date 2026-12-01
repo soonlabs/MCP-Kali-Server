@@ -85,6 +85,22 @@ pip install -r requirements.txt
 - `--port <port>`: Specify the port number (default: `5000`)
 - `--debug`: Enable debug mode for verbose logging
 
+**API key (required)**:
+
+Every request to the API server must carry `Authorization: Bearer <key>`. Set the key with the `KALI_API_KEY` environment variable:
+
+```bash
+# Generate a key once and keep it somewhere safe
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+
+export KALI_API_KEY=<your-key>
+./server.py
+```
+
+If `KALI_API_KEY` is not set, the server generates a random key at startup and prints it in the log. That key changes every restart, so set `KALI_API_KEY` for a stable setup.
+
+The key is sent in plain text over HTTP. For remote access, still use an SSH tunnel (see below) or put the server behind TLS.
+
 **Examples**:
 
 ```bash
@@ -104,6 +120,8 @@ pip install -r requirements.txt
 ### On your MCP client machine
 
 This can be local (on the same Kali machine) or remote (another Linux machine, Windows or macOS).
+
+The client needs the same API key as the server. Set `KALI_API_KEY` in the client's environment (preferred), or pass `--api-key <key>`. The commands below assume `KALI_API_KEY` is exported.
 
 If you're running the client and server on the same _Kali_ machine (aka local), run either:
 
@@ -150,11 +168,11 @@ Edit:
 - macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
 - Windows: `%APPDATA%\Claude\claude_desktop_config.json`
 
-[Example MCP-Kali-Server.json](mcp-kali-server.json)
+[Example MCP-Kali-Server.json](mcp-kali-server.json) (put your key in `env.KALI_API_KEY`)
 
 #### Configuration for 5ire Desktop Application:
 
-- Simply add an MCP with the command `python3 /absolute/path/to/client.py --server http://LINUX_IP:5000` and it will automatically generate the needed configuration files.
+- Simply add an MCP with the command `python3 /absolute/path/to/client.py --server http://LINUX_IP:5000 --api-key YOUR_API_KEY` and it will automatically generate the needed configuration files.
 
 ## 🔮 Other Possibilities
 

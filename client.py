@@ -6,6 +6,7 @@
 
 import argparse
 import logging
+import os
 import sys
 from typing import Any, Dict, Optional
 
@@ -29,18 +30,32 @@ DEFAULT_REQUEST_TIMEOUT = 300  # 5 minutes default timeout for API requests
 class KaliToolsClient:
     """Client for communicating with the Kali Linux Tools API Server"""
     
-    def __init__(self, server_url: str, timeout: int = DEFAULT_REQUEST_TIMEOUT):
+    def __init__(self, server_url: str, timeout: int = DEFAULT_REQUEST_TIMEOUT, api_key: Optional[str] = None):
         """
         Initialize the Kali Tools Client
-        
+
         Args:
             server_url: URL of the Kali Tools API Server
             timeout: Request timeout in seconds
+            api_key: API key sent as 'Authorization: Bearer <key>'
         """
         self.server_url = server_url.rstrip("/")
         self.timeout = timeout
+        self.session = requests.Session()
+        if api_key:
+            self.session.headers["Authorization"] = f"Bearer {api_key}"
+        else:
+            logger.warning("No API key configured (set KALI_API_KEY or --api-key); the server will reject requests")
         logger.info(f"Initialized Kali Tools Client connecting to {server_url}")
-        
+
+    def _parse_response(self, response: requests.Response) -> Dict[str, Any]:
+        """Turn an HTTP response into a result dict, with a clear message for auth failures."""
+        if response.status_code == 401:
+            logger.error("Authentication failed: the server rejected the API key")
+            return {"error": "Authentication failed: check KALI_API_KEY / --api-key", "success": False}
+        response.raise_for_status()
+        return response.json()
+
     def safe_get(self, endpoint: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
         Perform a GET request with optional query parameters.
@@ -59,9 +74,8 @@ class KaliToolsClient:
 
         try:
             logger.debug(f"GET {url} with params: {params}")
-            response = requests.get(url, params=params, timeout=self.timeout)
-            response.raise_for_status()
-            return response.json()
+            response = self.session.get(url, params=params, timeout=self.timeout)
+            return self._parse_response(response)
         except requests.exceptions.RequestException as e:
             logger.error(f"Request failed: {str(e)}")
             return {"error": f"Request failed: {str(e)}", "success": False}
@@ -84,9 +98,8 @@ class KaliToolsClient:
         
         try:
             logger.debug(f"POST {url} with data: {json_data}")
-            response = requests.post(url, json=json_data, timeout=self.timeout)
-            response.raise_for_status()
-            return response.json()
+            response = self.session.post(url, json=json_data, timeout=self.timeout)
+            return self._parse_response(response)
         except requests.exceptions.RequestException as e:
             logger.error(f"Request failed: {str(e)}")
             return {"error": f"Request failed: {str(e)}", "success": False}
@@ -408,6 +421,8 @@ def parse_args():
                       help=f"Kali API server URL (default: {DEFAULT_KALI_SERVER})")
     parser.add_argument("--timeout", type=int, default=DEFAULT_REQUEST_TIMEOUT,
                       help=f"Request timeout in seconds (default: {DEFAULT_REQUEST_TIMEOUT})")
+    parser.add_argument("--api-key", type=str, default=os.environ.get("KALI_API_KEY"),
+                      help="API key for the Kali API server (default: $KALI_API_KEY; the env var is preferred)")
     parser.add_argument("--debug", action="store_true", help="Enable debug logging")
     return parser.parse_args()
 
@@ -421,7 +436,7 @@ def main():
         logger.debug("Debug logging enabled")
     
     # Initialize the Kali Tools client
-    kali_client = KaliToolsClient(args.server, args.timeout)
+    kali_client = KaliToolsClient(args.server, args.timeout, args.api_key)
     
     # Check server health and log the result
     health = kali_client.check_health()

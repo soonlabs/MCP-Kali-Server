@@ -5,10 +5,12 @@
 # some of the code here was inspired from https://github.com/whit3rabbit0/project_astro , be sure to check them out
 
 import argparse
+import hmac
 import json
 import logging
 import os
 import re
+import secrets
 import shlex
 import subprocess
 import sys
@@ -31,8 +33,21 @@ logger = logging.getLogger(__name__)
 API_PORT = int(os.environ.get("API_PORT", 5000))
 DEBUG_MODE = os.environ.get("DEBUG_MODE", "0").lower() in ("1", "true", "yes", "y")
 COMMAND_TIMEOUT = 180  # 5 minutes default timeout
+API_KEY = os.environ.get("KALI_API_KEY", "")
 
 app = Flask(__name__)
+
+
+@app.before_request
+def require_api_key():
+    """Reject any request that does not carry a valid 'Authorization: Bearer <key>' header."""
+    auth_header = request.headers.get("Authorization", "")
+    token = auth_header[len("Bearer "):] if auth_header.startswith("Bearer ") else ""
+    # Fail closed: with no key configured, nothing is accepted
+    if not API_KEY or not hmac.compare_digest(token.encode(), API_KEY.encode()):
+        logger.warning(f"Unauthorized request from {request.remote_addr} to {request.path}")
+        return jsonify({"error": "Unauthorized"}), 401
+
 
 class CommandExecutor:
     """Class to handle command execution with better timeout management"""
@@ -573,6 +588,14 @@ if __name__ == "__main__":
     
     if args.port != API_PORT:
         API_PORT = args.port
-    
+
+    if not API_KEY:
+        API_KEY = secrets.token_urlsafe(32)
+        # Export it so the debug-mode reloader child process uses the same key
+        os.environ["KALI_API_KEY"] = API_KEY
+        logger.warning("KALI_API_KEY is not set; generated an API key for this run:")
+        logger.warning(f"    {API_KEY}")
+        logger.warning("Pass it to the client via KALI_API_KEY or --api-key. Set KALI_API_KEY to keep a fixed key.")
+
     logger.info(f"Starting Kali Linux Tools API Server on {args.ip}:{API_PORT}")
     app.run(host=args.ip, port=API_PORT, debug=DEBUG_MODE)

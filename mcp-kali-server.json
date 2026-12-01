@@ -7,6 +7,9 @@
           "--server",
           "http://LINUX_IP:5000/"
         ],
+        "env": {
+          "KALI_API_KEY": "YOUR_API_KEY"
+        },
         "description": "MCP Kali Server",
         "timeout": 300,
         "alwaysAllow": []
